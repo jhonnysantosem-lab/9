@@ -1,0 +1,14 @@
+{
+  "name": "NEXUS — Gerenciador de Campanhas",
+  "short_name": "NEXUS",
+  "description": "Campanhas, checklist, entregáveis e aprovações para a agência de influenciadores",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0B0D10",
+  "theme_color": "#0B0D10",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<title>NEXUS</title>
+
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="NEXUS" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0B0D10" />
+<link rel="icon" href="icon-192.png" />
+
+<style>
+  :root {
+    --bg: #0B0D10;
+    --bg-card: #14171B;
+    --bg-card-2: #1B1E23;
+    --border: #22262C;
+    --text: #E7E9EC;
+    --text-dim: #8A8F98;
+    --accent: #C6FF3D;
+    --status-aberta: #8A8F98;
+    --status-andamento: #C6FF3D;
+    --status-aguardando: #FF9F4D;
+    --status-pausada: #5B8CFF;
+    --status-concluida: #3DDC84;
+  }
+  html, body { margin:0; padding:0; background: var(--bg); }
+  #root { min-height: 100vh; }
+  body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  #boot-msg {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--text-dim); font: 13px -apple-system, sans-serif; background: var(--bg);
+  }
+</style>
+</head>
+<body>
+<div id="root"><div id="boot-msg">Carregando…</div></div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+<script>
+// aplica o tema salvo o quanto antes, pra não piscar as cores padrão
+(function () {
+  try {
+    var raw = localStorage.getItem("garagem-os:tema");
+    if (raw) {
+      var tema = JSON.parse(raw);
+      var root = document.documentElement;
+      Object.keys(tema).forEach(function (k) { root.style.setProperty(k, tema[k]); });
+    }
+  } catch (e) {}
+})();
+</script>
+
+<script>
+(function () {
+  "use strict";
+  var h = React.createElement;
+  var useState = React.useState, useEffect = React.useEffect;
+
+  // ---------- ícones (SVG via h, sem JSX) ----------
+  function Icon(props) {
+    var size = props.size || 18, color = props.color || "currentColor", sw = props.strokeWidth || 2;
+    return h("svg", { width: size, height: size, viewBox: props.viewBox || "0 0 24 24", fill: "none", stroke: color, strokeWidth: sw, strokeLinecap: "round", strokeLinejoin: "round" }, props.children);
+  }
+  function IPlus(p){ return h(Icon, p, h("line",{x1:12,y1:5,x2:12,y2:19}), h("line",{x1:5,y1:12,x2:19,y2:12})); }
+  function IX(p){ return h(Icon, p, h("line",{x1:18,y1:6,x2:6,y2:18}), h("line",{x1:6,y1:6,x2:18,y2:18})); }
+  function ICheck(p){ return h(Icon, p, h("polyline",{points:"20 6 9 17 4 12"})); }
+  function IChevronRight(p){ return h(Icon, p, h("polyline",{points:"9 18 15 12 9 6"})); }
+  function IChevronLeft(p){ return h(Icon, p, h("polyline",{points:"15 18 9 12 15 6"})); }
+  function IPackage(p){ return h(Icon, p,
+    h("path",{d:"M16.5 9.4 7.55 4.24"}),
+    h("path",{d:"M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"}),
+    h("polyline",{points:"3.29 7 12 12 20.71 7"}),
+    h("line",{x1:12,y1:22,x2:12,y2:12})
+  ); }
+  function ILink(p){ return h(Icon, p,
+    h("path",{d:"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"}),
+    h("path",{d:"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"})
+  ); }
+  function ICamera(p){ return h(Icon, p,
+    h("path",{d:"M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"}),
+    h("circle",{cx:12,cy:13,r:4})
+  ); }
+  function ITrash(p){ return h(Icon, p,
+    h("polyline",{points:"3 6 5 6 21 6"}),
+    h("path",{d:"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"})
+  ); }
+  function ICircle(p){ return h(Icon, p, h("circle",{cx:12,cy:12,r:10})); }
+  function ICheckCircle(p){ return h(Icon, p,
+    h("path",{d:"M22 11.08V12a10 10 0 1 1-5.93-9.14"}),
+    h("polyline",{points:"22 4 12 14.01 9 11.01"})
+  ); }
+  function IWrench(p){ return h(Icon, p, h("path",{d:"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"})); }
+  function ITarget(p){ return h(Icon, p, h("circle",{cx:12,cy:12,r:9}), h("circle",{cx:12,cy:12,r:5}), h("circle",{cx:12,cy:12,r:1,fill:"currentColor"})); }
+  function IGauge(p){ return h(Icon, p, h("path",{d:"m12 14 4-4"}), h("path",{d:"M3.34 19a10 10 0 1 1 17.32 0"})); }
+  function ISearch(p){ return h(Icon, p, h("circle",{cx:11,cy:11,r:8}), h("line",{x1:21,y1:21,x2:16.65,y2:16.65})); }
+  function IPalette(p){ return h(Icon, p,
+    h("circle",{cx:13.5,cy:6.5,r:0.5,fill:"currentColor"}),
+    h("circle",{cx:17.5,cy:10.5,r:0.5,fill:"currentColor"}),
+    h("circle",{cx:8.5,cy:7.5,r:0.5,fill:"currentColor"}),
+    h("circle",{cx:6.5,cy:12.5,r:0.5,fill:"currentColor"}),
+    h("path",{d:"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C22 6.012 17.461 2 12 2z"})
+  ); }
+
+  // ---------- constantes ----------
+  var STATUS_BASE = [
+    { key: "aberta", varName: "--status-aberta" },
+    { key: "andamento", varName: "--status-andamento" },
+    { key: "aguardando", varName: "--status-aguardando" },
+    { key: "pausada", varName: "--status-pausada" },
+    { key: "concluida", varName: "--status-concluida" },
+  ];
+  function statusGlow(varName){ return "0 0 14px color-mix(in srgb, var(" + varName + ") 45%, transparent)"; }
+  function getStatuses(layout){
+    var order = (layout && layout.statusOrder) || STATUS_BASE.map(function(s){return s.key;});
+    var labels = (layout && layout.statusLabels) || {};
+    return order.map(function(key){
+      var base = STATUS_BASE.filter(function(s){ return s.key === key; })[0];
+      if (!base) return null;
+      return { key: key, varName: base.varName, color: "var(" + base.varName + ")", label: labels[key] || key };
+    }).filter(Boolean);
+  }
+  function statusInfo(key, layout){ var list = getStatuses(layout); for (var i=0;i<list.length;i++){ if (list[i].key===key) return list[i]; } return list[0]; }
+  function uid(){ return Math.random().toString(36).slice(2, 10); }
+  function emptyOrdem(){ return { id: uid(), titulo: "", veiculo: "", status: "aberta", checklist: [], produtos: [], pecas: [], solicitacoes: [], criadaEm: new Date().toISOString() }; }
+
+  var STORAGE_KEY = "garagem-os:ordens";
+  function loadOrdens(){ try { var raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : null; } catch(e){ return null; } }
+  function saveOrdens(ordens){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ordens)); } catch(e){ console.error("Falha ao salvar", e); } }
+
+  var INFLUENCER_STORAGE_KEY = "garagem-os:influenciadores";
+  function emptyInfluenciador(){ return { id: uid(), nome: "", nicho: "", rede: "", contato: "", contrato: {}, criadoEm: new Date().toISOString() }; }
+  function loadInfluenciadores(){ try { var raw = localStorage.getItem(INFLUENCER_STORAGE_KEY); return raw ? JSON.parse(raw) : []; } catch(e){ return []; } }
+  function saveInfluenciadores(list){ try { localStorage.setItem(INFLUENCER_STORAGE_KEY, JSON.stringify(list)); } catch(e){ console.error("Falha ao salvar", e); } }
+
+  var CONTRACT_SCHEMA = [
+    { key: "contratada", title: "Parte Contratada", fields: [
+      { key: "razaoSocial", label: "Razão Social" },
+      { key: "cnpj", label: "CNPJ" },
+      { key: "sede", label: "Sede" },
+      { key: "repNome", label: "Representante Legal — Nome" },
+      { key: "repNacionalidade", label: "Nacionalidade" },
+      { key: "repEstadoCivil", label: "Estado civil" },
+      { key: "repProfissao", label: "Profissão" },
+      { key: "repRg", label: "RG nº" },
+      { key: "repCpf", label: "CPF nº" },
+      { key: "repEndereco", label: "Endereço" },
+      { key: "repNumero", label: "Número" },
+      { key: "repBairro", label: "Bairro" },
+      { key: "repCep", label: "CEP" },
+      { key: "repCidadeUf", label: "Cidade/UF" },
+      { key: "email", label: "E-mail" },
+    ]},
+    { key: "anuente", title: "Parte Anuente", fields: [
+      { key: "nome", label: "Nome" },
+      { key: "cpf", label: "CPF" },
+      { key: "qualNome", label: "Qualificação — Nome" },
+      { key: "qualNacionalidade", label: "Nacionalidade" },
+      { key: "qualEstadoCivil", label: "Estado civil" },
+      { key: "qualProfissao", label: "Profissão" },
+      { key: "qualRg", label: "RG nº" },
+      { key: "qualCpf", label: "CPF nº" },
+      { key: "qualEndereco", label: "Endereço" },
+      { key: "qualNumero", label: "Número" },
+      { key: "qualBairro", label: "Bairro" },
+      { key: "qualCep", label: "CEP" },
+      { key: "qualCidadeUf", label: "Cidade/UF" },
+      { key: "email", label: "E-mail" },
+    ]},
+    { key: "agente", title: "Parte Agente", fields: [
+      { key: "razaoSocial", label: "Razão Social" },
+      { key: "cnpj", label: "CNPJ" },
+      { key: "sede", label: "Sede" },
+      { key: "sedeNumero", label: "Número" },
+      { key: "sedeBairro", label: "Bairro" },
+      { key: "sedeCep", label: "CEP" },
+      { key: "sedeCidadeUf", label: "Cidade/UF" },
+      { key: "repNome", label: "Representante Legal — Nome" },
+      { key: "repNacionalidade", label: "Nacionalidade" },
+      { key: "repEstadoCivil", label: "Estado civil" },
+      { key: "repProfissao", label: "Profissão" },
+      { key: "repRg", label: "RG nº" },
+      { key: "repCpf", label: "CPF nº" },
+      { key: "repEndereco", label: "Endereço" },
+      { key: "repNumero", label: "Número" },
+      { key: "repBairro", label: "Bairro" },
+      { key: "repCep", label: "CEP" },
+      { key: "repCidadeUf", label: "Cidade/UF" },
+      { key: "email", label: "E-mail" },
+    ]},
+  ];
+
+  var CUSTOMTABS_STORAGE_KEY = "garagem-os:customtabs";
+  function loadCustomTabsData(){ try { var raw = localStorage.getItem(CUSTOMTABS_STORAGE_KEY); return raw ? JSON.parse(raw) : {}; } catch(e){ return {}; } }
+  function saveCustomTabsData(data){ try { localStorage.setItem(CUSTOMTABS_STORAGE_KEY, JSON.stringify(data)); } catch(e){} }
+  function emptyGenericItem(){ return { id: uid(), nome: "", notas: "" }; }
+
+  function seed(){
+    var o = emptyOrdem();
+    o.titulo = "Campanha Eucerin";
+    o.veiculo = "Quel Moreira";
+    o.status = "andamento";
+    o.checklist = [
+      { id: uid(), texto: "Envio do briefing", feito: true },
+      { id: uid(), texto: "Envio do roteiro", feito: false },
+      { id: uid(), texto: "Envio do conteúdo V1", feito: false },
+      { id: uid(), texto: "Envio do conteúdo V2 (se necessário)", feito: false },
+    ];
+    o.produtos = ["Kit de produtos Eucerin"];
+    o.pecas = ["Reels de unboxing", "Story de aplicação"];
+    o.solicitacoes = [{ id: uid(), nome: "Aprovação do roteiro", detalhe: "Campanha Eucerin — última entrega", valor: "", pedido: "", link: "", previsao: "27/07/2026" }];
+    return [o];
+  }
+
+  // ---------- estilos ----------
+  var S = {
+    app: { minHeight: "100vh", background: "var(--bg)", color: "var(--text)", fontFamily: "-apple-system,BlinkMacSystemFont,'Inter',sans-serif" },
+    loadingWrap: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)" },
+    screen: { maxWidth: 720, margin: "0 auto", padding: "28px 20px 80px" },
+    header: { display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 28, gap: 12, flexWrap: "wrap" },
+    eyebrow: { fontFamily: "'JetBrains Mono','Courier New',monospace", fontSize: 11, letterSpacing: "0.14em", color: "var(--accent)", marginBottom: 6 },
+    eyebrowInput: { fontFamily: "'JetBrains Mono','Courier New',monospace", fontSize: 11, letterSpacing: "0.14em", color: "var(--accent)", marginBottom: 6, background:"none", border:"none", padding:0, width:"100%", display:"block" },
+    title: { fontSize: 26, fontWeight: 700, margin: 0, letterSpacing: "-0.02em" },
+    titleInput: { fontSize: 26, fontWeight: 700, margin: 0, letterSpacing: "-0.02em", background:"none", border:"none", color:"var(--text)", padding:0, width:"100%", display:"block" },
+    logoWrap: { width: 44, height: 44, borderRadius: 12, background: "var(--bg-card)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, overflow: "hidden" },
+    logoImg: { width: "100%", height: "100%", objectFit: "cover" },
+    viewTabRow: { display: "flex", gap: 8, marginBottom: 20 },
+    viewTabBtn: { background: "none", border: "1px solid var(--border)", color: "var(--text-dim)", borderRadius: 999, padding: "7px 16px", fontSize: 13.5, fontWeight: 600, cursor: "pointer" },
+    viewTabBtnActive: { background: "var(--bg-card)", color: "var(--text)", borderColor: "var(--accent)" },
+    tabManageBtn: { background: "none", border: "1px dashed var(--border)", color: "var(--text-dim)", borderRadius: 999, width: 28, height: 28, display:"flex", alignItems:"center", justifyContent:"center", cursor: "pointer" },
+    newBtn: { display: "flex", alignItems: "center", gap: 6, background: "var(--accent)", color: "var(--bg)", border: "none", borderRadius: 10, padding: "10px 16px", fontWeight: 600, fontSize: 14, cursor: "pointer" },
+    themeBtn: { display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text)", borderRadius: 10, width: 40, cursor: "pointer" },
+    colorRow: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: "1px solid var(--border)" },
+    colorLabel: { fontSize: 13.5, color: "var(--text)" },
+    colorSwatch: { width: 40, height: 32, border: "1px solid var(--border)", borderRadius: 8, background: "none", padding: 2, cursor: "pointer" },
+    tabRow: { display: "flex", gap: 6, marginBottom: 14, borderBottom: "1px solid var(--border)", paddingBottom: 10 },
+    tabBtn: { flex: 1, background: "none", border: "1px solid var(--border)", color: "var(--text-dim)", borderRadius: 8, padding: "7px 0", fontSize: 12.5, fontWeight: 600, cursor: "pointer" },
+    tabBtnActive: { background: "var(--accent)", color: "var(--bg)", borderColor: "var(--accent)" },
+    reorderRow: { display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--border)" },
+    reorderArrows: { display: "flex", flexDirection: "column", gap: 2 },
+    arrowBtn: { background: "var(--bg-card-2)", border: "1px solid var(--border)", color: "var(--text)", borderRadius: 5, width: 22, height: 18, fontSize: 9, lineHeight: "18px", padding: 0, cursor: "pointer" },
+    reorderInput: { flex: 1, background: "none", border: "none", color: "var(--text)", fontSize: 13.5, padding: "6px 0" },
+    sectionEditRow: { padding: "10px 0", borderBottom: "1px solid var(--border)" },
+    sizeRow: { display: "flex", gap: 6, marginTop: 6, marginLeft: 58 },
+    sizeBtn: { background: "var(--bg-card-2)", border: "1px solid var(--border)", color: "var(--text-dim)", borderRadius: 6, width: 28, height: 24, fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0 },
+    sizeBtnActive: { background: "var(--accent)", color: "var(--bg)", borderColor: "var(--accent)" },
+    empty: { display: "flex", flexDirection: "column", alignItems: "center", padding: "60px 20px", textAlign: "center", border: "1px dashed #2A2E35", borderRadius: 14 },
+    grid: { display: "grid", gridTemplateColumns: "1fr", gap: 12 },
+    card: { background: "var(--bg-card)", border: "1px solid #22262C", borderRadius: 14, padding: "16px 18px", cursor: "pointer" },
+    cardTop: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
+    badge: { fontFamily: "'JetBrains Mono','Courier New',monospace", fontSize: 11, letterSpacing: "0.04em", padding: "4px 10px", borderRadius: 999, border: "1px solid" },
+    cardTitle: { fontSize: 17, fontWeight: 600, margin: "0 0 6px" },
+    cardMeta: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--text-dim)" },
+    progressWrap: { display: "flex", alignItems: "center", gap: 10, marginTop: 14 },
+    progressTrack: { flex: 1, height: 5, borderRadius: 999, background: "var(--border)", overflow: "hidden" },
+    progressFill: { height: "100%", background: "var(--accent)", borderRadius: 999 },
+    progressLabel: { fontSize: 11.5, color: "var(--text-dim)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap" },
+    backBtn: { display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: "var(--text-dim)", fontSize: 13.5, cursor: "pointer", padding: "6px 0", marginBottom: 18 },
+    detailHead: { display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 8 },
+    editableTitle: { background: "none", border: "none", color: "var(--text)", fontSize: 23, fontWeight: 700, width: "100%", padding: "2px 0", letterSpacing: "-0.01em" },
+    editableSub: { background: "none", border: "none", color: "var(--text-dim)", fontSize: 14, width: "100%", padding: "2px 0" },
+    deleteBtn: { background: "var(--bg-card-2)", border: "1px solid #2A2E35", color: "var(--text-dim)", borderRadius: 9, width: 34, height: 34, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 },
+    section: { marginTop: 30, paddingTop: 20, borderTop: "1px solid #1C1F24" },
+    sectionHead: { display: "flex", alignItems: "center", gap: 6, marginBottom: 12 },
+    sectionTitle: { fontFamily: "'JetBrains Mono','Courier New',monospace", fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--text-dim)", margin: 0, fontWeight: 500 },
+    statusRow: { display: "flex", flexWrap: "wrap", gap: 8 },
+    statusPill: { border: "1px solid", borderRadius: 999, padding: "8px 14px", fontSize: 13.5, fontWeight: 600, cursor: "pointer", background: "transparent" },
+    checkRow: { display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", borderBottom: "1px solid #16181C" },
+    checkToggle: { background: "none", border: "none", padding: 0, display: "flex", cursor: "pointer" },
+    checkText: { flex: 1, fontSize: 14.5, color: "var(--text)" },
+    checkTextDone: { color: "var(--text-dim)", textDecoration: "line-through" },
+    rowDelete: { background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer", padding: 4, display: "flex" },
+    addRow: { display: "flex", gap: 8, marginTop: 10 },
+    addInput: { flex: 1, background: "var(--bg-card)", border: "1px solid #22262C", borderRadius: 9, padding: "10px 12px", color: "var(--text)", fontSize: 14 },
+    addBtn: { background: "var(--bg-card-2)", border: "1px solid #2A2E35", color: "var(--accent)", borderRadius: 9, width: 38, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" },
+    tagWrap: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+    tag: { display: "flex", alignItems: "center", gap: 6, background: "var(--bg-card-2)", border: "1px solid #22262C", borderRadius: 999, padding: "6px 10px 6px 12px", fontSize: 13, color: "var(--text)" },
+    tagX: { background: "none", border: "none", color: "var(--text-dim)", display: "flex", cursor: "pointer", padding: 0 },
+    tagEditInput: { background: "var(--bg)", border: "1px solid #C6FF3D", borderRadius: 999, padding: "6px 12px", fontSize: 13, color: "var(--text)", minWidth: 80 },
+    inlineEditInput: { background: "var(--bg-card)", border: "1px solid #C6FF3D", borderRadius: 6, padding: "2px 6px" },
+    solicCard: { display: "flex", gap: 12, background: "var(--bg-card)", border: "1px solid #22262C", borderRadius: 12, padding: "13px 14px", marginBottom: 10 },
+    solicIcon: { width: 32, height: 32, borderRadius: 8, background: "var(--bg-card-2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    solicName: { fontSize: 14.5, fontWeight: 600, color: "var(--text)" },
+    solicDetail: { fontSize: 12.5, color: "var(--text-dim)", marginTop: 1 },
+    solicMetaRow: { display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: 6, fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, color: "var(--text-dim)" },
+    solicLink: { display: "flex", alignItems: "center", gap: 3, color: "var(--accent)", textDecoration: "none" },
+    dashedBtn: { display: "flex", alignItems: "center", gap: 6, width: "100%", justifyContent: "center", border: "1px dashed #2A2E35", background: "none", color: "var(--text-dim)", borderRadius: 10, padding: "11px 0", fontSize: 13.5, cursor: "pointer" },
+    solicForm: { display: "flex", flexDirection: "column", gap: 8, background: "var(--bg-card)", border: "1px solid #22262C", borderRadius: 12, padding: 14 },
+    formRow2: { display: "flex", gap: 8 },
+    photosEmpty: { display: "flex", alignItems: "center", gap: 8, padding: "16px 0" },
+    overlay: { position: "fixed", inset: 0, background: "rgba(5,6,8,0.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 50 },
+    modal: { background: "var(--bg-card)", border: "1px solid #22262C", borderRadius: 16, padding: 22, width: "100%", maxWidth: 380 },
+    modalHead: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
+    modalTitle: { fontSize: 17, fontWeight: 700, margin: 0 },
+    iconBtn: { background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer", display: "flex" },
+    label: { display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6, marginTop: 12 },
+    input: { width: "100%", background: "var(--bg)", border: "1px solid #262A31", borderRadius: 9, padding: "10px 12px", color: "var(--text)", fontSize: 14 },
+    primaryBtn: { display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", background: "var(--accent)", color: "var(--bg)", border: "none", borderRadius: 10, padding: "11px 0", fontWeight: 600, fontSize: 14, cursor: "pointer" },
+    secondaryBtn: { flex: 1, background: "var(--bg-card-2)", border: "1px solid #2A2E35", color: "var(--text)", borderRadius: 10, padding: "10px 0", fontSize: 13.5, cursor: "pointer" },
+    dangerBtn: { flex: 1, background: "#3D1518", border: "1px solid #5A1F23", color: "#FF8A8A", borderRadius: 10, padding: "10px 0", fontSize: 13.5, cursor: "pointer", fontWeight: 600 },
+  };
+
+  function Section(props){
+    var titleStyle = Object.assign({}, S.sectionTitle);
+    if (props.color) titleStyle.color = props.color;
+    if (props.fontSize) titleStyle.fontSize = props.fontSize;
+    return h("div", { style: S.section },
+      h("div", { style: S.sectionHead }, props.icon || null, h("h4", { style: titleStyle }, props.title)),
+      props.children
+    );
+  }
+
+  function Checklist(props){
+    var items = props.items, onChange = props.onChange;
+    var st = useState(""); var draft = st[0], setDraft = st[1];
+    var ste = useState(null); var editingId = ste[0], setEditingId = ste[1];
+    var std = useState(""); var editDraft = std[0], setEditDraft = std[1];
+    function toggle(id){ onChange(items.map(function(it){ return it.id===id ? Object.assign({},it,{feito:!it.feito}) : it; })); }
+    function remove(id){ onChange(items.filter(function(it){ return it.id!==id; })); }
+    function add(){ if(!draft.trim()) return; onChange(items.concat([{id:uid(),texto:draft.trim(),feito:false}])); setDraft(""); }
+    function startEdit(it){ setEditingId(it.id); setEditDraft(it.texto); }
+    function saveEdit(){ if(editDraft.trim()){ onChange(items.map(function(it){ return it.id===editingId ? Object.assign({},it,{texto:editDraft.trim()}) : it; })); } setEditingId(null); }
+    return h("div", null,
+      items.map(function(it){
+        var isEditing = editingId === it.id;
+        return h("div", { key: it.id, style: S.checkRow },
+          h("button", { style: S.checkToggle, onClick: function(){ toggle(it.id); } },
+            it.feito ? h(ICheckCircle,{size:19,color:"var(--accent)"}) : h(ICircle,{size:19,color:"var(--text-dim)"})
+          ),
+          isEditing
+            ? h("input", { style: Object.assign({}, S.checkText, S.inlineEditInput), value: editDraft, autoFocus: true,
+                onChange: function(e){ setEditDraft(e.target.value); },
+                onBlur: saveEdit,
+                onKeyDown: function(e){ if(e.key==="Enter") saveEdit(); if(e.key==="Escape") setEditingId(null); } })
+            : h("span", { style: Object.assign({}, S.checkText, it.feito ? S.checkTextDone : {}), onClick: function(){ startEdit(it); } }, it.texto),
+          h("button", { style: S.rowDelete, onClick: function(){ remove(it.id); } }, h(IX,{size:14}))
+        );
+      }),
+      h("div", { style: S.addRow },
+        h("input", { style: S.addInput, placeholder: "Adicionar item ao checklist...", value: draft,
+          onChange: function(e){ setDraft(e.target.value); },
+          onKeyDown: function(e){ if(e.key==="Enter") add(); } }),
+        h("button", { style: S.addBtn, onClick: add }, h(IPlus,{size:16}))
+      )
+    );
+  }
+
+  function TagList(props){
+    var items = props.items, onChange = props.onChange, placeholder = props.placeholder;
+    var st = useState(""); var draft = st[0], setDraft = st[1];
+    var ste = useState(null); var editingIdx = ste[0], setEditingIdx = ste[1];
+    var std = useState(""); var editDraft = std[0], setEditDraft = std[1];
+    function add(){ if(!draft.trim()) return; onChange(items.concat([draft.trim()])); setDraft(""); }
+    function remove(idx){ onChange(items.filter(function(_,i){ return i!==idx; })); }
+    function startEdit(i,t){ setEditingIdx(i); setEditDraft(t); }
+    function saveEdit(i){ 
+      if(editDraft.trim()){ onChange(items.map(function(t,idx){ return idx===i ? editDraft.trim() : t; })); }
+      setEditingIdx(null);
+    }
+    return h("div", null,
+      items.length > 0 ? h("div", { style: S.tagWrap },
+        items.map(function(t,i){
+          if (editingIdx === i) {
+            return h("input", { key: i, style: S.tagEditInput, value: editDraft, autoFocus: true,
+              onChange: function(e){ setEditDraft(e.target.value); },
+              onBlur: function(){ saveEdit(i); },
+              onKeyDown: function(e){ if(e.key==="Enter") saveEdit(i); if(e.key==="Escape") setEditingIdx(null); } });
+          }
+          return h("span", { key: i, style: S.tag },
+            h("span", { onClick: function(){ startEdit(i,t); }, style: { cursor: "text" } }, t),
+            h("button", { style: S.tagX, onClick: function(){ remove(i); } }, h(IX,{size:12}))
+          );
+        })
+      ) : null,
+      h("div", { style: S.addRow },
+        h("input", { style: S.addInput, placeholder: placeholder, value: draft,
+          onChange: function(e){ setDraft(e.target.value); },
+          onKeyDown: function(e){ if(e.key==="Enter") add(); } }),
+        h("button", { style: S.addBtn, onClick: add }, h(IPlus,{size:16}))
+      )
+    );
+  }
+
+  function SolicitacoesList(props){
+    var items = props.items, onChange = props.onChange;
+    function blank(){ return { nome:"", detalhe:"", valor:"", pedido:"", link:"", previsao:"" }; }
+    var stf = useState(blank()); var form = stf[0], setForm = stf[1];
+    var sts = useState(false); var showForm = sts[0], setShowForm = sts[1];
+    var ste = useState(null); var editingId = ste[0], setEditingId = ste[1];
+
+    function resetForm(){ setForm(blank()); setShowForm(false); setEditingId(null); }
+    function add(){
+      if(!form.nome.trim()) return;
+      if (editingId) {
+        onChange(items.map(function(it){ return it.id === editingId ? Object.assign({}, it, form) : it; }));
+      } else {
+        onChange(items.concat([Object.assign({id:uid()},form)]));
+      }
+      resetForm();
+    }
+    function remove(id){ onChange(items.filter(function(it){ return it.id!==id; })); }
+    function setField(k){ return function(e){ var f = Object.assign({}, form); f[k] = e.target.value; setForm(f); }; }
+    function startEdit(it){
+      setForm({ nome: it.nome||"", detalhe: it.detalhe||"", valor: it.valor||"", pedido: it.pedido||"", link: it.link||"", previsao: it.previsao||"" });
+      setEditingId(it.id);
+      setShowForm(true);
+    }
+
+    var cards = items.map(function(it){
+      var metaChildren = [];
+      if (it.valor) metaChildren.push(h("span",{key:"v"}, it.valor));
+      if (it.pedido) metaChildren.push(h("span",{key:"p"}, "pedido " + it.pedido));
+      if (it.previsao) metaChildren.push(h("span",{key:"d"}, "Prev.: " + it.previsao));
+      if (it.link) metaChildren.push(h("a",{key:"l", href:it.link, target:"_blank", rel:"noreferrer",
+        onClick: function(e){ e.stopPropagation(); }, style:S.solicLink}, h(ILink,{size:12}), " Link"));
+      return h("div", { key: it.id, style: Object.assign({}, S.solicCard, {cursor:"pointer"}), onClick: function(){ startEdit(it); } },
+        h("div", { style: S.solicIcon }, h(IPackage,{size:16,color:"var(--accent)"})),
+        h("div", { style: { flex:1, minWidth:0 } },
+          h("div", { style: S.solicName }, it.nome),
+          it.detalhe ? h("div", { style: S.solicDetail }, it.detalhe) : null,
+          h("div", { style: S.solicMetaRow }, metaChildren)
+        ),
+        h("button", { style: S.rowDelete, onClick: function(e){ e.stopPropagation(); remove(it.id); } }, h(IX,{size:14}))
+      );
+    });
+
+    var formOrBtn = !showForm
+      ? h("button", { style: S.dashedBtn, onClick: function(){ setShowForm(true); } }, h(IPlus,{size:15}), " Solicitar aprovação")
+      : h("div", { style: S.solicForm },
+          h("input", { style: S.input, placeholder: "Nome do item", value: form.nome, onChange: setField("nome"), autoFocus: true }),
+          h("input", { style: S.input, placeholder: "Detalhe (ex.: formato, plataforma)", value: form.detalhe, onChange: setField("detalhe") }),
+          h("div", { style: S.formRow2 },
+            h("input", { style: S.input, placeholder: "Valor (ex.: R$ 350,00)", value: form.valor, onChange: setField("valor") }),
+            h("input", { style: S.input, placeholder: "Nº da solicitação", value: form.pedido, onChange: setField("pedido") })
+          ),
+          h("div", { style: S.formRow2 },
+            h("input", { style: S.input, placeholder: "Previsão (ex.: 20/08/2026)", value: form.previsao, onChange: setField("previsao") }),
+            h("input", { style: S.input, placeholder: "Link da compra", value: form.link, onChange: setField("link") })
+          ),
+          h("div", { style: { display:"flex", gap:10, marginTop:4 } },
+            h("button", { style: S.secondaryBtn, onClick: resetForm }, "Cancelar"),
+            h("button", { style: Object.assign({}, S.primaryBtn, { opacity: form.nome.trim() ? 1 : 0.5 }), disabled: !form.nome.trim(), onClick: add }, h(ICheck,{size:15}), editingId ? " Salvar alterações" : " Salvar solicitação")
+          )
+        );
+
+    return h("div", null, cards, formOrBtn);
+  }
+
+  function NewOrdemModal(props){
+    var st1 = useState(""); var titulo = st1[0], setTitulo = st1[1];
+    var st2 = useState(""); var veiculo = st2[0], setVeiculo = st2[1];
+    return h("div", { style: S.overlay, onClick: props.onClose },
+      h("div", { style: S.modal, onClick: function(e){ e.stopPropagation(); } },
+        h("div", { style: S.modalHead },
+          h("h2", { style: S.modalTitle }, "Nova campanha"),
+          h("button", { style: S.iconBtn, onClick: props.onClose }, h(IX,{size:18}))
+        ),
+        h("label", { style: S.label }, "Nome da campanha"),
+        h("input", { style: S.input, placeholder: "Ex.: Campanha de verão", value: titulo, onChange: function(e){ setTitulo(e.target.value); }, autoFocus: true }),
+        h("label", { style: S.label }, "Cliente / Marca"),
+        h("input", { style: S.input, placeholder: "Ex.: Eucerin", value: veiculo, onChange: function(e){ setVeiculo(e.target.value); } }),
+        h("button", { style: Object.assign({}, S.primaryBtn, { marginTop:18, opacity: titulo.trim() ? 1 : 0.5 }), disabled: !titulo.trim(),
+          onClick: function(){ props.onCreate(titulo.trim(), veiculo.trim()); } }, "Criar campanha")
+      )
+    );
+  }
+
+  function InfluencerModal(props){
+    var existing = props.influenciador || null;
+    var st1 = useState(existing ? existing.nome : ""); var nome = st1[0], setNome = st1[1];
+    var st2 = useState(existing ? existing.nicho : ""); var nicho = st2[0], setNicho = st2[1];
+    var st3 = useState(existing ? existing.rede : ""); var rede = st3[0], setRede = st3[1];
+    var st4 = useState(existing ? existing.contato : ""); var contato = st4[0], setContato = st4[1];
+    function submit(){
+      if (!nome.trim()) return;
+      props.onSave({ nome: nome.trim(), nicho: nicho.trim(), rede: rede.trim(), contato: contato.trim() });
+    }
+    return h("div", { style: S.overlay, onClick: props.onClose },
+      h("div", { style: S.modal, onClick: function(e){ e.stopPropagation(); } },
+        h("div", { style: S.modalHead },
+          h("h2", { style: S.modalTitle }, existing ? "Editar influenciador" : "Novo influenciador"),
+          h("button", { style: S.iconBtn, onClick: props.onClose }, h(IX,{size:18}))
+        ),
+        h("label", { style: S.label }, "Nome"),
+        h("input", { style: S.input, placeholder: "Ex.: Quel Moreira", value: nome, onChange: function(e){ setNome(e.target.value); }, autoFocus: true }),
+        h("label", { style: S.label }, "Nicho / Segmento"),
+        h("input", { style: S.input, placeholder: "Ex.: Lifestyle, Fitness...", value: nicho, onChange: function(e){ setNicho(e.target.value); } }),
+        h("label", { style: S.label }, "Rede principal"),
+        h("input", { style: S.input, placeholder: "Ex.: Instagram", value: rede, onChange: function(e){ setRede(e.target.value); } }),
+        h("label", { style: S.label }, "Contato / E-mail"),
+        h("input", { style: S.input, placeholder: "Ex.: contato@exemplo.com", value: contato, onChange: function(e){ setContato(e.target.value); } }),
+        h("div", { style: { display:"flex", gap:10, marginTop:18 } },
+          existing ? h("button", { style: S.dangerBtn, onClick: function(){ props.onDelete(existing.id); } }, "Excluir") : null,
+          h("button", { style: Object.assign({}, S.primaryBtn, { opacity: nome.trim() ? 1 : 0.5 }), disabled: !nome.trim(), onClick: submit }, existing ? "Salvar" : "Criar influenciador")
+        )
+      )
+    );
+  }
+
+  function InfluencerDetailView(props){
+    var inf = props.influenciador, onBack = props.onBack, onUpdate = props.onUpdate, onDelete = props.onDelete;
+    var ordens = props.ordens, onOpenCampanha = props.onOpenCampanha, onNewCampanha = props.onNewCampanha, layout = props.layout;
+    var stc = useState(false); var confirmDelete = stc[0], setConfirmDelete = stc[1];
+    var stt = useState("perfil"); var tab = stt[0], setTab = stt[1];
+    var contrato = inf.contrato || {};
+
+    function setContratoField(groupKey, fieldKey, value){
+      var group = Object.assign({}, contrato[groupKey] || {});
+      group[fieldKey] = value;
+      var next = Object.assign({}, contrato);
+      next[groupKey] = group;
+      onUpdate({ contrato: next });
+    }
+
+    var minhasCampanhas = ordens.filter(function(o){
+      return (o.veiculo || "").trim().toLowerCase() === (inf.nome || "").trim().toLowerCase() && (inf.nome || "").trim() !== "";
+    });
+
+    return h("div", { style: S.screen },
+      h("button", { style: S.backBtn, onClick: onBack }, h(IChevronLeft,{size:18}), " Todos os influenciadores"),
+      h("div", { style: S.detailHead },
+        h("div", { style: { flex:1 } },
+          h("input", { style: S.editableTitle, value: inf.nome, placeholder: "Nome", onChange: function(e){ onUpdate({nome:e.target.value}); } }),
+          h("input", { style: S.editableSub, value: inf.nicho, placeholder: "Nicho / Segmento", onChange: function(e){ onUpdate({nicho:e.target.value}); } })
+        ),
+        h("button", { style: S.deleteBtn, onClick: function(){ setConfirmDelete(true); } }, h(ITrash,{size:16}))
+      ),
+      confirmDelete ? h("div", { style: S.overlay, onClick: function(){ setConfirmDelete(false); } },
+        h("div", { style: S.modal, onClick: function(e){ e.stopPropagation(); } },
+          h("h2", { style: S.modalTitle }, "Excluir este influenciador?"),
+          h("p", { style: { color:"var(--text-dim)", fontSize:14, marginTop:8 } }, "Essa ação não pode ser desfeita."),
+          h("div", { style: { display:"flex", gap:10, marginTop:20 } },
+            h("button", { style: S.secondaryBtn, onClick: function(){ setConfirmDelete(false); } }, "Cancelar"),
+            h("button", { style: S.dangerBtn, onClick: onDelete }, "Excluir")
+          )
+        )
+      ) : null,
+      h("div", { style: S.viewTabRow },
+        h("button", { onClick: function(){ setTab("perfil"); }, style: Object.assign({}, S.viewTabBtn, tab==="perfil" ? S.viewTabBtnActive : {}) }, "Perfil"),
+        h("button", { onClick: function(){ setTab("campanhas"); }, style: Object.assign({}, S.viewTabBtn, tab==="campanhas" ? S.viewTabBtnActive : {}) }, "Campanhas (" + minhasCampanhas.length + ")"),
+        h("button", { onClick: function(){ setTab("contrato"); }, style: Object.assign({}, S.viewTabBtn, tab==="contrato" ? S.viewTabBtnActive : {}) }, "Contrato")
+      ),
+      tab === "perfil" ? h("div", null,
+        h(Section, { title: "Rede principal" },
+          h("input", { style: S.input, value: inf.rede, placeholder: "Ex.: Instagram", onChange: function(e){ onUpdate({rede:e.target.value}); } })),
+        h(Section, { title: "Contato / E-mail" },
+          h("input", { style: S.input, value: inf.contato, placeholder: "Ex.: contato@exemplo.com", onChange: function(e){ onUpdate({contato:e.target.value}); } }))
+      ) : null,
+      tab === "campanhas" ? h("div", null,
+        h("button", { style: Object.assign({}, S.newBtn, { marginBottom:14 }), onClick: function(){ onNewCampanha(inf.nome); } }, h(IPlus,{size:16,strokeWidth:2.5}), " Nova campanha"),
+        minhasCampanhas.length === 0
+          ? h("div", { style: S.empty }, h(ISearch,{size:28,color:"var(--text-dim)"}), h("p", { style:{color:"var(--text-dim)", marginTop:10} }, "Nenhuma campanha vinculada a este influenciador ainda."))
+          : h("div", { style: S.grid }, minhasCampanhas.map(function(o){
+              var s = statusInfo(o.status, layout);
+              var total = o.checklist.length;
+              var feitos = o.checklist.filter(function(c){ return c.feito; }).length;
+              return h("div", { key: o.id, style: S.card, onClick: function(){ onOpenCampanha(o.id); } },
+                h("div", { style: S.cardTop },
+                  h("span", { style: Object.assign({}, S.badge, { color:s.color, borderColor:s.color, boxShadow: statusGlow(s.varName) }) }, s.label),
+                  h(IChevronRight,{size:18,color:"var(--text-dim)"})
+                ),
+                h("h3", { style: S.cardTitle }, o.titulo || "Sem título"),
+                total > 0 ? h("div", { style: S.progressWrap },
+                  h("div", { style: S.progressTrack }, h("div", { style: Object.assign({}, S.progressFill, { width: (feitos/total*100) + "%" }) })),
+                  h("span", { style: S.progressLabel }, feitos + "/" + total + " itens")
+                ) : null
+              );
+            }))
+      ) : null,
+      tab === "contrato" ? h("div", null,
+        CONTRACT_SCHEMA.map(function(group){
+          var groupData = contrato[group.key] || {};
+          return h(Section, { key: group.key, title: group.title },
+            group.fields.map(function(f){
+              return h("div", { key: f.key, style: { marginBottom: 10 } },
+                h("label", { style: S.label }, f.label),
+                h("input", { style: S.input, value: groupData[f.key] || "", placeholder: f.label,
+                  onChange: function(e){ setContratoField(group.key, f.key, e.target.value); } })
+              );
+            })
+          );
+        })
+      ) : null
+    );
+  }
+
+  function TabsManagerModal(props){
+    var tabs = props.tabs;
+    var std = useState(""); var draft = std[0], setDraft = std[1];
+    function move(idx, dir){ props.onUpdateTabs(moveItem(tabs, idx, dir)); }
+    function rename(idx, value){ var next = tabs.slice(); next[idx] = Object.assign({}, next[idx], { label: value }); props.onUpdateTabs(next); }
+    function remove(idx){ if (tabs[idx].locked) return; var next = tabs.slice(); next.splice(idx,1); props.onUpdateTabs(next); }
+    function add(){ if (!draft.trim()) return; var key = "tab_" + uid(); props.onUpdateTabs(tabs.concat([{ key:key, label:draft.trim(), kind:"generic" }])); setDraft(""); }
+
+    return h("div", { style: S.overlay, onClick: props.onClose },
+      h("div", { style: Object.assign({}, S.modal, { maxWidth: 420, maxHeight: "80vh", overflowY: "auto" }), onClick: function(e){ e.stopPropagation(); } },
+        h("div", { style: S.modalHead },
+          h("h2", { style: S.modalTitle }, "Editar abas"),
+          h("button", { style: S.iconBtn, onClick: props.onClose }, h(IX,{size:18}))
+        ),
+        tabs.map(function(t, idx){
+          return h("div", { key: t.key, style: S.reorderRow },
+            h("div", { style: S.reorderArrows },
+              h("button", { style: S.arrowBtn, disabled: idx===0, onClick: function(){ move(idx,-1); } }, "▲"),
+              h("button", { style: S.arrowBtn, disabled: idx===tabs.length-1, onClick: function(){ move(idx,1); } }, "▼")
+            ),
+            h("input", { style: S.reorderInput, value: t.label, onChange: function(e){ rename(idx, e.target.value); } }),
+            t.locked ? null : h("button", { style: S.rowDelete, onClick: function(){ remove(idx); } }, h(IX,{size:14}))
+          );
+        }),
+        h("div", { style: { display:"flex", gap:8, marginTop:14 } },
+          h("input", { style: S.addInput, placeholder: "Nome da nova aba", value: draft,
+            onChange: function(e){ setDraft(e.target.value); }, onKeyDown: function(e){ if(e.key==="Enter") add(); } }),
+          h("button", { style: S.addBtn, onClick: add }, h(IPlus,{size:16}))
+        )
+      )
+    );
+  }
+
+  function GenericItemModal(props){
+    var existing = props.item || null;
+    var st1 = useState(existing ? existing.nome : ""); var nome = st1[0], setNome = st1[1];
+    var st2 = useState(existing ? existing.notas : ""); var notas = st2[0], setNotas = st2[1];
+    function submit(){ if (!nome.trim()) return; props.onSave({ nome: nome.trim(), notas: notas.trim() }); }
+    return h("div", { style: S.overlay, onClick: props.onClose },
+      h("div", { style: S.modal, onClick: function(e){ e.stopPropagation(); } },
+        h("div", { style: S.modalHead },
+          h("h2", { style: S.modalTitle }, existing ? "Editar item" : "Novo item"),
+          h("button", { style: S.iconBtn, onClick: props.onClose }, h(IX,{size:18}))
+        ),
+        h("label", { style: S.label }, "Nome"),
+        h("input", { style: S.input, value: nome, onChange: function(e){ setNome(e.target.value); }, autoFocus: true }),
+        h("label", { style: S.label }, "Notas"),
+        h("input", { style: S.input, value: notas, onChange: function(e){ setNotas(e.target.value); } }),
+        h("div", { style: { display:"flex", gap:10, marginTop:18 } },
+          existing ? h("button", { style: S.dangerBtn, onClick: function(){ props.onDelete(); } }, "Excluir") : null,
+          h("button", { style: Object.assign({}, S.primaryBtn, { opacity: nome.trim() ? 1 : 0.5 }), disabled: !nome.trim(), onClick: submit }, existing ? "Salvar" : "Criar item")
+        )
+      )
+    );
+  }
+
+  var THEME_STORAGE_KEY = "garagem-os:tema";
+  var DEFAULT_THEME = {
+    "--bg": "#0B0D10",
+    "--bg-card": "#14171B",
+    "--bg-card-2": "#1B1E23",
+    "--border": "#22262C",
+    "--text": "#E7E9EC",
+    "--text-dim": "#8A8F98",
+    "--accent": "#C6FF3D",
+    "--status-aberta": "#8A8F98",
+    "--status-andamento": "#C6FF3D",
+    "--status-aguardando": "#FF9F4D",
+    "--status-pausada": "#5B8CFF",
+    "--status-concluida": "#3DDC84",
+  };
+  var THEME_FIELDS = [
+    { key: "--bg", label: "Fundo do app" },
+    { key: "--bg-card", label: "Fundo dos cartões" },
+    { key: "--bg-card-2", label: "Fundo dos ícones/botões" },
+    { key: "--border", label: "Bordas e divisórias" },
+    { key: "--text", label: "Texto principal" },
+    { key: "--text-dim", label: "Texto secundário" },
+    { key: "--accent", label: "Cor de destaque" },
+  ];
+  function loadTheme(){
+    try { var raw = localStorage.getItem(THEME_STORAGE_KEY); return raw ? Object.assign({}, DEFAULT_THEME, JSON.parse(raw)) : Object.assign({}, DEFAULT_THEME); }
+    catch(e){ return Object.assign({}, DEFAULT_THEME); }
+  }
+  function applyTheme(tema){
+    var root = document.documentElement;
+    Object.keys(tema).forEach(function(k){ root.style.setProperty(k, tema[k]); });
+  }
+  function saveTheme(tema){ try { localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(tema)); } catch(e){} }
+
+  function PersonalizeModal(props){
+    var layout = props.layout, onUpdateLayout = props.onUpdateLayout;
+    var stt = useState(loadTheme); var tema = stt[0], setTema = stt[1];
+    var stab = useState("cores"); var tab = stab[0], setTab = stab[1];
+
+    function setColor(key, value){
+      var next = Object.assign({}, tema); next[key] = value;
+      setTema(next); applyTheme(next); saveTheme(next);
+    }
+    function restoreColors(){ setTema(DEFAULT_THEME); applyTheme(DEFAULT_THEME); saveTheme(DEFAULT_THEME); }
+
+    function moveSection(idx, dir){
+      onUpdateLayout(Object.assign({}, layout, { sectionOrder: moveItem(layout.sectionOrder, idx, dir) }));
+    }
+    function setSectionTitle(key, value){
+      var next = Object.assign({}, layout.sectionTitles); next[key] = value;
+      onUpdateLayout(Object.assign({}, layout, { sectionTitles: next }));
+    }
+    function setSectionColor(key, value){
+      var next = Object.assign({}, layout.sectionColors); next[key] = value;
+      onUpdateLayout(Object.assign({}, layout, { sectionColors: next }));
+    }
+    function setSectionSize(key, value){
+      var next = Object.assign({}, layout.sectionSizes); next[key] = value;
+      onUpdateLayout(Object.assign({}, layout, { sectionSizes: next }));
+    }
+    function moveStatus(idx, dir){
+      onUpdateLayout(Object.assign({}, layout, { statusOrder: moveItem(layout.statusOrder, idx, dir) }));
+    }
+    function setStatusLabel(key, value){
+      var next = Object.assign({}, layout.statusLabels); next[key] = value;
+      onUpdateLayout(Object.assign({}, layout, { statusLabels: next }));
+    }
+    function restoreLayout(){ onUpdateLayout(JSON.parse(JSON.stringify(DEFAULT_LAYOUT))); }
+
+    var tabs = [
+      { key: "cores", label: "Cores" },
+      { key: "secoes", label: "Seções" },
+      { key: "status", label: "Status" },
+    ];
+    var sizeOptions = [ { key: "sm", label: "P" }, { key: "md", label: "M" }, { key: "lg", label: "G" } ];
+
+    var content;
+    if (tab === "cores") {
+      content = h("div", null,
+        THEME_FIELDS.map(function(f){
+          return h("div", { key: f.key, style: S.colorRow },
+            h("span", { style: S.colorLabel }, f.label),
+            h("input", { type: "color", value: tema[f.key], style: S.colorSwatch,
+              onChange: function(e){ setColor(f.key, e.target.value); } })
+          );
+        }),
+        h("button", { style: Object.assign({}, S.secondaryBtn, { width: "100%", marginTop: 16 }), onClick: restoreColors }, "Restaurar cores padrão")
+      );
+    } else if (tab === "secoes") {
+      content = h("div", null,
+        layout.sectionOrder.map(function(key, idx){
+          return h("div", { key: key, style: S.sectionEditRow },
+            h("div", { style: { display:"flex", alignItems:"center", gap:8 } },
+              h("div", { style: S.reorderArrows },
+                h("button", { style: S.arrowBtn, disabled: idx===0, onClick: function(){ moveSection(idx,-1); } }, "▲"),
+                h("button", { style: S.arrowBtn, disabled: idx===layout.sectionOrder.length-1, onClick: function(){ moveSection(idx,1); } }, "▼")
+              ),
+              h("input", { style: S.reorderInput, value: layout.sectionTitles[key] || key,
+                onChange: function(e){ setSectionTitle(key, e.target.value); } }),
+              h("input", { type: "color", value: layout.sectionColors[key], style: S.colorSwatch,
+                onChange: function(e){ setSectionColor(key, e.target.value); } })
+            ),
+            h("div", { style: S.sizeRow },
+              sizeOptions.map(function(sz){
+                var active = layout.sectionSizes[key] === sz.key;
+                return h("button", { key: sz.key, onClick: function(){ setSectionSize(key, sz.key); },
+                  style: Object.assign({}, S.sizeBtn, active ? S.sizeBtnActive : {}) }, sz.label);
+              })
+            )
+          );
+        }),
+        h("button", { style: Object.assign({}, S.secondaryBtn, { width: "100%", marginTop: 16 }), onClick: restoreLayout }, "Restaurar seções e status padrão")
+      );
+    } else {
+      content = h("div", null,
+        layout.statusOrder.map(function(key, idx){
+          var base = STATUS_BASE.filter(function(s){ return s.key===key; })[0];
+          return h("div", { key: key, style: S.reorderRow },
+            h("div", { style: S.reorderArrows },
+              h("button", { style: S.arrowBtn, disabled: idx===0, onClick: function(){ moveStatus(idx,-1); } }, "▲"),
+              h("button", { style: S.arrowBtn, disabled: idx===layout.statusOrder.length-1, onClick: function(){ moveStatus(idx,1); } }, "▼")
+            ),
+            h("input", { style: S.reorderInput, value: layout.statusLabels[key] || key,
+              onChange: function(e){ setStatusLabel(key, e.target.value); } }),
+            h("input", { type: "color", value: tema[base.varName], style: S.colorSwatch,
+              onChange: function(e){ setColor(base.varName, e.target.value); } })
+          );
+        }),
+        h("button", { style: Object.assign({}, S.secondaryBtn, { width: "100%", marginTop: 16 }), onClick: restoreLayout }, "Restaurar seções e status padrão")
+      );
+    }
+
+    return h("div", { style: S.overlay, onClick: props.onClose },
+      h("div", { style: Object.assign({}, S.modal, { maxWidth: 420, maxHeight: "80vh", overflowY: "auto" }), onClick: function(e){ e.stopPropagation(); } },
+        h("div", { style: S.modalHead },
+          h("h2", { style: S.modalTitle }, "Personalizar"),
+          h("button", { style: S.iconBtn, onClick: props.onClose }, h(IX,{size:18}))
+        ),
+        h("div", { style: S.tabRow }, tabs.map(function(t){
+          return h("button", { key: t.key, onClick: function(){ setTab(t.key); },
+            style: Object.assign({}, S.tabBtn, tab===t.key ? S.tabBtnActive : {}) }, t.label);
+        })),
+        content
+      )
+    );
+  }
+
+  var LAYOUT_STORAGE_KEY = "garagem-os:layout";
+  var SIZE_MAP = { sm: 10.5, md: 12, lg: 15 };
+  var DEFAULT_LAYOUT = {
+    sectionOrder: ["checklist", "recursos", "entregaveis", "solicitacoes", "anexos"],
+    sectionTitles: {
+      checklist: "Checklist",
+      recursos: "Recursos utilizados",
+      entregaveis: "Entregáveis",
+      solicitacoes: "Solicitação de aprovação",
+      anexos: "Anexos",
+    },
+    sectionColors: {
+      checklist: "#8A8F98",
+      recursos: "#8A8F98",
+      entregaveis: "#8A8F98",
+      solicitacoes: "#8A8F98",
+      anexos: "#8A8F98",
+    },
+    sectionSizes: {
+      checklist: "md",
+      recursos: "md",
+      entregaveis: "md",
+      solicitacoes: "md",
+      anexos: "md",
+    },
+    statusOrder: STATUS_BASE.map(function(s){ return s.key; }),
+    statusLabels: {
+      aberta: "Aberta",
+      andamento: "Em andamento",
+      aguardando: "Aguardando aprovação",
+      pausada: "Pausada",
+      concluida: "Concluída",
+    },
+    tabs: [
+      { key: "influenciadores", label: "Influenciadores", kind: "influenciadores", locked: true },
+    ],
+  };
+  var SECTION_LABELS_DEFAULT = DEFAULT_LAYOUT.sectionTitles;
+  function loadLayout(){
+    try {
+      var raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+      var parsed = JSON.parse(raw);
+      return {
+        sectionOrder: parsed.sectionOrder || DEFAULT_LAYOUT.sectionOrder.slice(),
+        sectionTitles: Object.assign({}, DEFAULT_LAYOUT.sectionTitles, parsed.sectionTitles),
+        sectionColors: Object.assign({}, DEFAULT_LAYOUT.sectionColors, parsed.sectionColors),
+        sectionSizes: Object.assign({}, DEFAULT_LAYOUT.sectionSizes, parsed.sectionSizes),
+        statusOrder: parsed.statusOrder || DEFAULT_LAYOUT.statusOrder.slice(),
+        statusLabels: Object.assign({}, DEFAULT_LAYOUT.statusLabels, parsed.statusLabels),
+        tabs: (parsed.tabs && parsed.tabs.length) ? parsed.tabs : DEFAULT_LAYOUT.tabs.slice(),
+      };
+    } catch(e){ return JSON.parse(JSON.stringify(DEFAULT_LAYOUT)); }
+  }
+  function saveLayout(layout){ try { localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout)); } catch(e){} }
+  function moveItem(arr, idx, dir){
+    var next = arr.slice();
+    var newIdx = idx + dir;
+    if (newIdx < 0 || newIdx >= next.length) return next;
+    var tmp = next[idx]; next[idx] = next[newIdx]; next[newIdx] = tmp;
+    return next;
+  }
+
+  var CONFIG_STORAGE_KEY = "garagem-os:config";
+  var DEFAULT_CONFIG = { titulo: "Campanhas", subtitulo: "NEXUS · GERENCIADOR DE CAMPANHAS", logo: null };
+  function loadConfig(){
+    try { var raw = localStorage.getItem(CONFIG_STORAGE_KEY); return raw ? Object.assign({}, DEFAULT_CONFIG, JSON.parse(raw)) : Object.assign({}, DEFAULT_CONFIG); }
+    catch(e){ return Object.assign({}, DEFAULT_CONFIG); }
+  }
+  function saveConfig(cfg){ try { localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg)); } catch(e){} }
+  function resizeImageFile(file, maxDim, callback){
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var img = new Image();
+      img.onload = function(){
+        var w = img.width, hh = img.height;
+        var scale = Math.min(1, maxDim / Math.max(w, hh));
+        var cw = Math.round(w * scale), ch = Math.round(hh * scale);
+        var canvas = document.createElement("canvas");
+        canvas.width = cw; canvas.height = ch;
+        var ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, cw, ch);
+        callback(canvas.toDataURL("image/png", 0.9));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function ListView(props){
+    var layout = props.layout, onOpenTheme = props.onOpenTheme;
+    var config = props.config, onUpdateConfig = props.onUpdateConfig;
+    var influenciadores = props.influenciadores, onNewInfluencer = props.onNewInfluencer, onOpenInfluencer = props.onOpenInfluencer;
+    var view = props.view, onSetView = props.onSetView, onOpenTabsManager = props.onOpenTabsManager;
+    var customTabsData = props.customTabsData, onNewGenericItem = props.onNewGenericItem, onOpenGenericItem = props.onOpenGenericItem;
+    var fileInputRef = React.useRef(null);
+    function pickLogo(){ if (fileInputRef.current) fileInputRef.current.click(); }
+    function onLogoSelected(e){
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      resizeImageFile(file, 200, function(dataUrl){ onUpdateConfig(Object.assign({}, config, { logo: dataUrl })); });
+      e.target.value = "";
+    }
+    var tabs = layout.tabs;
+    var activeTab = tabs.filter(function(t){ return t.key === view; })[0] || tabs[0];
+    var isInfluenciadores = activeTab.kind === "influenciadores";
+    var genericItems = isInfluenciadores ? [] : (customTabsData[activeTab.key] || []);
+
+    return h("div", { style: S.screen },
+      h("header", { style: S.header },
+        h("div", { style: { display:"flex", alignItems:"center", gap:12 } },
+          h("div", { style: S.logoWrap, onClick: pickLogo },
+            config.logo ? h("img", { src: config.logo, style: S.logoImg }) : h(IPalette, { size: 18, color: "var(--text-dim)" })
+          ),
+          h("input", { ref: fileInputRef, type: "file", accept: "image/*", style: { display: "none" }, onChange: onLogoSelected }),
+          h("div", null,
+            h("input", { style: S.eyebrowInput, value: config.subtitulo,
+              onChange: function(e){ onUpdateConfig(Object.assign({}, config, { subtitulo: e.target.value })); } }),
+            h("input", { style: S.titleInput, value: config.titulo,
+              onChange: function(e){ onUpdateConfig(Object.assign({}, config, { titulo: e.target.value })); } })
+          )
+        ),
+        h("div", { style: { display:"flex", gap:8 } },
+          h("button", { style: S.themeBtn, onClick: onOpenTheme }, h(IPalette,{size:18}))
+        )
+      ),
+      h("div", { style: Object.assign({}, S.viewTabRow, { alignItems:"center" }) },
+        tabs.map(function(t){
+          return h("button", { key: t.key, onClick: function(){ onSetView(t.key); },
+            style: Object.assign({}, S.viewTabBtn, view===t.key ? S.viewTabBtnActive : {}) }, t.label);
+        }),
+        h("button", { onClick: onOpenTabsManager, style: S.tabManageBtn }, h(IPlus,{size:14}))
+      ),
+      h("div", { style: { display:"flex", justifyContent:"flex-end", marginBottom:14 } },
+        isInfluenciadores
+          ? h("button", { style: S.newBtn, onClick: onNewInfluencer }, h(IPlus,{size:18,strokeWidth:2.5}), " Novo influenciador")
+          : h("button", { style: S.newBtn, onClick: function(){ onNewGenericItem(activeTab.key); } }, h(IPlus,{size:18,strokeWidth:2.5}), " Novo item")
+      ),
+      isInfluenciadores ? (
+        influenciadores.length === 0
+          ? h("div", { style: S.empty }, h(ISearch,{size:32,color:"var(--text-dim)"}), h("p", { style:{color:"var(--text-dim)", marginTop:12} }, "Nenhum influenciador ainda. Cadastre o primeiro."))
+          : h("div", { style: S.grid }, influenciadores.map(function(inf){
+              return h("div", { key: inf.id, style: S.card, onClick: function(){ onOpenInfluencer(inf.id); } },
+                h("h3", { style: S.cardTitle }, inf.nome || "Sem nome"),
+                (inf.nicho || inf.rede) ? h("div", { style: S.cardMeta }, h(IGauge,{size:14,color:"var(--text-dim)"}), h("span", null, [inf.nicho, inf.rede].filter(Boolean).join(" · "))) : null,
+                inf.contato ? h("div", { style: Object.assign({}, S.cardMeta, {marginTop:4}) }, h("span", null, inf.contato)) : null
+              );
+            }))
+      ) : (
+        genericItems.length === 0
+          ? h("div", { style: S.empty }, h(ISearch,{size:32,color:"var(--text-dim)"}), h("p", { style:{color:"var(--text-dim)", marginTop:12} }, "Nenhum item ainda. Adicione o primeiro."))
+          : h("div", { style: S.grid }, genericItems.map(function(it){
+              return h("div", { key: it.id, style: S.card, onClick: function(){ onOpenGenericItem(activeTab.key, it.id); } },
+                h("h3", { style: S.cardTitle }, it.nome || "Sem nome"),
+                it.notas ? h("div", { style: S.cardMeta }, h("span", null, it.notas)) : null
+              );
+            }))
+      )
+    );
+  }
+
+  function DetailView(props){
+    var ordem = props.ordem, onBack = props.onBack, onUpdate = props.onUpdate, onDelete = props.onDelete;
+    var layout = props.layout, onOpenPersonalize = props.onOpenPersonalize;
+    var st = useState(false); var confirmDelete = st[0], setConfirmDelete = st[1];
+    var statuses = getStatuses(layout);
+    var titles = layout.sectionTitles;
+    var colors = layout.sectionColors;
+    var sizes = layout.sectionSizes;
+    function secColor(key){ return colors[key]; }
+    function secSize(key){ return SIZE_MAP[sizes[key]] || SIZE_MAP.md; }
+
+    var sectionRenderers = {
+      checklist: function(){
+        return h(Section, { key: "checklist", title: titles.checklist, color: secColor("checklist"), fontSize: secSize("checklist") },
+          h(Checklist, { items: ordem.checklist, onChange: function(v){ onUpdate({checklist:v}); } }));
+      },
+      recursos: function(){
+        return h(Section, { key: "recursos", title: titles.recursos, color: secColor("recursos"), fontSize: secSize("recursos") },
+          h(TagList, { items: ordem.produtos, onChange: function(v){ onUpdate({produtos:v}); }, placeholder: "Adicionar recurso utilizado..." }));
+      },
+      entregaveis: function(){
+        return h(Section, { key: "entregaveis", title: titles.entregaveis, color: secColor("entregaveis"), fontSize: secSize("entregaveis") },
+          h(TagList, { items: ordem.pecas, onChange: function(v){ onUpdate({pecas:v}); }, placeholder: "Adicionar entregável..." }));
+      },
+      solicitacoes: function(){
+        return h(Section, { key: "solicitacoes", title: titles.solicitacoes, color: secColor("solicitacoes"), fontSize: secSize("solicitacoes"), icon: h(IPackage,{size:15,color:secColor("solicitacoes")}) },
+          h(SolicitacoesList, { items: ordem.solicitacoes, onChange: function(v){ onUpdate({solicitacoes:v}); } }));
+      },
+      anexos: function(){
+        return h(Section, { key: "anexos", title: titles.anexos, color: secColor("anexos"), fontSize: secSize("anexos") },
+          h("div", { style: S.photosEmpty }, h(ICamera,{size:20,color:"var(--text-dim)"}), h("span", { style:{color:"var(--text-dim)",fontSize:13.5} }, "Sem anexos ainda")));
+      },
+    };
+
+    return h("div", { style: S.screen },
+      h("button", { style: S.backBtn, onClick: onBack }, h(IChevronLeft,{size:18}), " Todas as campanhas"),
+      h("div", { style: S.detailHead },
+        h("div", { style: { flex:1 } },
+          h("input", { style: S.editableTitle, value: ordem.titulo, placeholder: "Título da campanha", onChange: function(e){ onUpdate({titulo:e.target.value}); } }),
+          h("input", { style: S.editableSub, value: ordem.veiculo, placeholder: "Cliente / Marca", onChange: function(e){ onUpdate({veiculo:e.target.value}); } })
+        ),
+        h("button", { style: S.themeBtn, onClick: onOpenPersonalize }, h(IPalette,{size:16})),
+        h("button", { style: S.deleteBtn, onClick: function(){ setConfirmDelete(true); } }, h(ITrash,{size:16}))
+      ),
+      confirmDelete ? h("div", { style: S.overlay, onClick: function(){ setConfirmDelete(false); } },
+        h("div", { style: S.modal, onClick: function(e){ e.stopPropagation(); } },
+          h("h2", { style: S.modalTitle }, "Excluir esta campanha?"),
+          h("p", { style: { color:"var(--text-dim)", fontSize:14, marginTop:8 } }, "Essa ação não pode ser desfeita."),
+          h("div", { style: { display:"flex", gap:10, marginTop:20 } },
+            h("button", { style: S.secondaryBtn, onClick: function(){ setConfirmDelete(false); } }, "Cancelar"),
+            h("button", { style: S.dangerBtn, onClick: onDelete }, "Excluir")
+          )
+        )
+      ) : null,
+      h(Section, { title: "Mudar status" },
+        h("div", { style: S.statusRow }, statuses.map(function(stt){
+          var isActive = stt.key === ordem.status;
+          return h("button", {
+            key: stt.key,
+            onClick: function(){ onUpdate({ status: stt.key }); },
+            style: Object.assign({}, S.statusPill, { color: isActive ? "var(--bg)" : stt.color, background: isActive ? stt.color : "transparent", borderColor: stt.color, boxShadow: isActive ? statusGlow(stt.varName) : "none" })
+          }, stt.label);
+        }))
+      ),
+      layout.sectionOrder.map(function(key){ return sectionRenderers[key] ? sectionRenderers[key]() : null; })
+    );
+  }
+
+  function GaragemOS(){
+    var s1 = useState([]); var ordens = s1[0], setOrdens = s1[1];
+    var s2 = useState(true); var loading = s2[0], setLoading = s2[1];
+    var s3 = useState(null); var activeId = s3[0], setActiveId = s3[1];
+    var s5 = useState(false); var showTheme = s5[0], setShowTheme = s5[1];
+    var s6 = useState(loadConfig); var config = s6[0], setConfig = s6[1];
+    var s7 = useState(loadLayout); var layout = s7[0], setLayout = s7[1];
+    var s8 = useState([]); var influenciadores = s8[0], setInfluenciadores = s8[1];
+    var s9 = useState("influenciadores"); var view = s9[0], setView = s9[1];
+    var s10 = useState(false); var showNewInfluencer = s10[0], setShowNewInfluencer = s10[1];
+    var s11 = useState(null); var editingInfluencerId = s11[0], setEditingInfluencerId = s11[1];
+    var s12 = useState({}); var customTabsData = s12[0], setCustomTabsData = s12[1];
+    var s13 = useState(false); var showTabsManager = s13[0], setShowTabsManager = s13[1];
+    var s14 = useState(null); var newItemTabKey = s14[0], setNewItemTabKey = s14[1];
+    var s15 = useState(null); var editingItem = s15[0], setEditingItem = s15[1]; // { tabKey, id }
+    function updateConfig(next){ setConfig(next); saveConfig(next); }
+    function updateLayout(next){ setLayout(next); saveLayout(next); }
+
+    useEffect(function(){
+      var stored = loadOrdens();
+      setOrdens(stored && stored.length ? stored : seed());
+      setInfluenciadores(loadInfluenciadores());
+      setCustomTabsData(loadCustomTabsData());
+      setLoading(false);
+    }, []);
+    useEffect(function(){ if(!loading) saveOrdens(ordens); }, [ordens, loading]);
+    useEffect(function(){ if(!loading) saveInfluenciadores(influenciadores); }, [influenciadores, loading]);
+    useEffect(function(){ if(!loading) saveCustomTabsData(customTabsData); }, [customTabsData, loading]);
+
+    var active = null;
+    for (var i=0;i<ordens.length;i++){ if (ordens[i].id === activeId) { active = ordens[i]; break; } }
+    var editingInfluencer = null;
+    for (var j=0;j<influenciadores.length;j++){ if (influenciadores[j].id === editingInfluencerId) { editingInfluencer = influenciadores[j]; break; } }
+    var editingItemObj = null;
+    if (editingItem) {
+      var listForTab = customTabsData[editingItem.tabKey] || [];
+      for (var k=0;k<listForTab.length;k++){ if (listForTab[k].id === editingItem.id) { editingItemObj = listForTab[k]; break; } }
+    }
+
+    function updateOrdem(id, patch){ setOrdens(function(prev){ return prev.map(function(o){ return o.id===id ? Object.assign({},o,patch) : o; }); }); }
+    function removeOrdem(id){ setOrdens(function(prev){ return prev.filter(function(o){ return o.id!==id; }); }); setActiveId(null); }
+    function saveInfluencer(data){
+      setInfluenciadores(function(prev){ return [Object.assign(emptyInfluenciador(), data)].concat(prev); });
+      setShowNewInfluencer(false);
+    }
+    function updateInfluencer(id, patch){ setInfluenciadores(function(prev){ return prev.map(function(inf){ return inf.id===id ? Object.assign({},inf,patch) : inf; }); }); }
+    function removeInfluencer(id){
+      setInfluenciadores(function(prev){ return prev.filter(function(inf){ return inf.id!==id; }); });
+      setEditingInfluencerId(null);
+    }
+    function createOrdemForInfluencer(nome){
+      var novo = Object.assign(emptyOrdem(), { titulo: "", veiculo: nome });
+      setOrdens(function(prev){ return [novo].concat(prev); });
+      setActiveId(novo.id);
+    }
+    function saveGenericItem(data){
+      if (editingItem) {
+        setCustomTabsData(function(prev){
+          var next = Object.assign({}, prev);
+          next[editingItem.tabKey] = (next[editingItem.tabKey] || []).map(function(it){ return it.id===editingItem.id ? Object.assign({},it,data) : it; });
+          return next;
+        });
+        setEditingItem(null);
+      } else if (newItemTabKey) {
+        setCustomTabsData(function(prev){
+          var next = Object.assign({}, prev);
+          next[newItemTabKey] = [Object.assign(emptyGenericItem(), data)].concat(next[newItemTabKey] || []);
+          return next;
+        });
+        setNewItemTabKey(null);
+      }
+    }
+    function removeGenericItem(){
+      if (!editingItem) return;
+      setCustomTabsData(function(prev){
+        var next = Object.assign({}, prev);
+        next[editingItem.tabKey] = (next[editingItem.tabKey] || []).filter(function(it){ return it.id !== editingItem.id; });
+        return next;
+      });
+      setEditingItem(null);
+    }
+    function updateTabs(nextTabs){
+      updateLayout(Object.assign({}, layout, { tabs: nextTabs }));
+      if (!nextTabs.some(function(t){ return t.key === view; })) { setView(nextTabs[0] ? nextTabs[0].key : "influenciadores"); }
+    }
+
+    if (loading) return h("div", { style: S.loadingWrap }, config.logo ? h("img", { src: config.logo, style: { width: 56, height: 56, borderRadius: 14, objectFit: "cover" } }) : h(ITarget,{size:22,color:"var(--accent)"}));
+
+    return h("div", { style: S.app },
+      (!active && !editingInfluencer) ? h(ListView, { onOpenTheme: function(){ setShowTheme(true); }, config: config, onUpdateConfig: updateConfig, layout: layout,
+        influenciadores: influenciadores, onNewInfluencer: function(){ setShowNewInfluencer(true); }, onOpenInfluencer: function(id){ setEditingInfluencerId(id); },
+        view: view, onSetView: setView, onOpenTabsManager: function(){ setShowTabsManager(true); },
+        customTabsData: customTabsData, onNewGenericItem: function(tabKey){ setNewItemTabKey(tabKey); }, onOpenGenericItem: function(tabKey, id){ setEditingItem({ tabKey: tabKey, id: id }); } }) : null,
+      active ? h(DetailView, { ordem: active, onBack: function(){ setActiveId(null); }, onUpdate: function(p){ updateOrdem(active.id, p); }, onDelete: function(){ removeOrdem(active.id); }, layout: layout, onOpenPersonalize: function(){ setShowTheme(true); } }) : null,
+      (!active && editingInfluencer) ? h(InfluencerDetailView, { influenciador: editingInfluencer, onBack: function(){ setEditingInfluencerId(null); },
+        onUpdate: function(p){ updateInfluencer(editingInfluencer.id, p); }, onDelete: function(){ removeInfluencer(editingInfluencer.id); },
+        ordens: ordens, onOpenCampanha: function(id){ setActiveId(id); }, onNewCampanha: createOrdemForInfluencer, layout: layout }) : null,
+      showTheme ? h(PersonalizeModal, { onClose: function(){ setShowTheme(false); }, layout: layout, onUpdateLayout: updateLayout }) : null,
+      showNewInfluencer ? h(InfluencerModal, { onClose: function(){ setShowNewInfluencer(false); }, onSave: saveInfluencer }) : null,
+      showTabsManager ? h(TabsManagerModal, { tabs: layout.tabs, onUpdateTabs: updateTabs, onClose: function(){ setShowTabsManager(false); } }) : null,
+      newItemTabKey ? h(GenericItemModal, { onClose: function(){ setNewItemTabKey(null); }, onSave: saveGenericItem }) : null,
+      editingItemObj ? h(GenericItemModal, { item: editingItemObj, onClose: function(){ setEditingItem(null); }, onSave: saveGenericItem, onDelete: removeGenericItem }) : null
+    );
+  }
+
+  var rootEl = document.getElementById("root");
+  var root = ReactDOM.createRoot(rootEl);
+  root.render(h(GaragemOS));
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+})();
+</script>
+</body>
+</html>
